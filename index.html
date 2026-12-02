@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gerador de Relatórios de Atividades — Empresa Júnior</title>
+
+  <!-- Fonte Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Ajustes sutis complementares ao Tailwind */
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    /* Animação suave de entrada para notificações e cards */
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .animate-fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+
+    /* Estilos otimizados para impressão / salvar em PDF */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 14mm;
+      }
+
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        font-size: 11pt;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .print-only-container {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+
+      .print-card {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        break-inside: avoid;
+      }
+
+      .print-activity-item {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Barra de Navegação Superior -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Marca / Título -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <!-- Ícone SVG de Relatório / Documento -->
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">
+            Relatório de Atividades — EJ
+          </h1>
+          <p class="text-xs text-slate-500 hidden sm:block">
+            Registro estruturado de entregas, reuniões e rotinas da equipe
+          </p>
+        </div>
+      </div>
+
+      <!-- Indicador de rascunho automático e ações rápidas -->
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <span id="autosave-status" class="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          Rascunho salvo
+        </span>
+
+        <button
+          type="button"
+          id="btn-load-example"
+          class="text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 px-3 py-2 rounded-xl transition-colors cursor-pointer"
+          title="Preencher com dados de exemplo"
+        >
+          Exemplo
+        </button>
+
+        <button
+          type="button"
+          id="btn-clear-all"
+          class="text-xs sm:text-sm font-medium text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 px-3 py-2 rounded-xl transition-colors cursor-pointer"
+          title="Limpar todos os campos e atividades"
+        >
+          Limpar tudo
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Banner de Feedback / Aviso (substitui alert/confirm) -->
+  <div id="feedback-banner" class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 hidden no-print" role="alert">
+    <div id="feedback-banner-inner" class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-sm font-medium animate-fade-in">
+      <div class="flex items-center gap-2.5">
+        <span id="feedback-icon"></span>
+        <span id="feedback-message"></span>
+      </div>
+      <div id="feedback-actions" class="flex items-center gap-2 shrink-0"></div>
+    </div>
+  </div>
+
+  <!-- Conteúdo Principal em 2 Colunas -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+      <!-- COLUNA ESQUERDA: Identificação + Formulário + Lista de Atividades (7 colunas em lg) -->
+      <section class="lg:col-span-7 space-y-6 no-print" aria-label="Formulário e atividades">
+
+        <!-- Card 1: Identificação do Membro e Contexto -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-100">
+            <div>
+              <h2 class="text-base sm:text-lg font-semibold text-slate-900">
+                1. Identificação do Membro
+              </h2>
+              <p class="text-xs sm:text-sm text-slate-500">
+                Informe seus dados para compor o cabeçalho do relatório.
+              </p>
+            </div>
+            <span class="text-xs font-medium text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg">
+              Obrigatório *
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- Nome completo -->
+            <div class="sm:col-span-2">
+              <label for="member-name" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Nome completo <span class="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                id="member-name"
+                placeholder="Ex.: Mariana Souza Almeida"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition"
+              />
+            </div>
+
+            <!-- Área da EJ -->
+            <div>
+              <label for="member-area" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Área na Empresa Júnior <span class="text-rose-500">*</span>
+              </label>
+              <select
+                id="member-area"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition"
+              >
+                <option value="">Selecione uma área...</option>
+                <option value="Engenharia Aplicação">Engenharia Aplicação</option>
+                <option value="Engenharia Desenvolvimento">Engenharia Desenvolvimento</option>
+                <option value="Marketing">Marketing</option>
+                <option value="Administração">Administração</option>
+              </select>
+            </div>
+
+            <!-- Campo livre caso escolha "Outra" -->
+            <div id="custom-area-wrapper" class="hidden">
+              <label for="custom-area" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Especificar área <span class="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                id="custom-area"
+                placeholder="Ex.: Qualidade, Operações, Inovação..."
+                class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition"
+              />
+            </div>
+
+            <!-- Nome do projeto (opcional) -->
+            <div id="project-name-wrapper" class="sm:col-span-1">
+              <label for="project-name" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Nome do projeto <span class="text-xs font-normal text-slate-400">(opcional)</span>
+              </label>
+              <input
+                type="text"
+                id="project-name"
+                placeholder="Ex.: Portal de Gestão e Diagnóstico"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition"
+              />
+            </div>
+
+            <!-- Período do relatório (opcional) -->
+            <div class="sm:col-span-2">
+              <label for="report-period" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Período de referência <span class="text-xs font-normal text-slate-400">(opcional)</span>
+              </label>
+              <input
+                type="text"
+                id="report-period"
+                placeholder="Ex.: Semana 01 a 05/12/2026 ou Quinzena de Novembro/2026"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 2: Adicionar / Editar Atividade -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-100">
+            <div>
+              <h2 id="activity-form-title" class="text-base sm:text-lg font-semibold text-slate-900">
+                2. Adicionar Atividade
+              </h2>
+              <p id="activity-form-subtitle" class="text-xs sm:text-sm text-slate-500">
+                Preencha os dados da atividade realizada e adicione à lista.
+              </p>
+            </div>
+            <button
+              type="button"
+              id="btn-cancel-edit"
+              class="hidden text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition cursor-pointer"
+            >
+              Cancelar edição
+            </button>
+          </div>
+
+          <form id="activity-form" class="space-y-4" novalidate>
+            <input type="hidden" id="editing-activity-id" value="" />
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <!-- Data da atividade -->
+              <div>
+                <label for="activity-date" class="block text-sm font-medium text-slate-700 mb-1.5">
+                  Data <span class="text-rose-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  id="activity-date"
+                  required
+                  class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition"
+                />
+              </div>
+
+              <!-- Status -->
+              <div>
+                <label for="activity-status" class="block text-sm font-medium text-slate-700 mb-1.5">
+                  Status
+                </label>
+                <select
+                  id="activity-status"
+                  class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition"
+                >
+                  <option value="Concluída">Concluída</option>
+                  <option value="Em andamento">Em andamento</option>
+                  <option value="Pendente / Revisão">Pendente / Revisão</option>
+                </select>
+              </div>
+
+              <!-- Horas dedicadas (opcional) -->
+              <div>
+                <label for="activity-hours" class="block text-sm font-medium text-slate-700 mb-1.5">
+                  Horas <span class="text-xs font-normal text-slate-400">(opcional)</span>
+                </label>
+                <input
+                  type="number"
+                  id="activity-hours"
+                  min="0.5"
+                  max="24"
+                  step="0.5"
+                  placeholder="Ex.: 2.5"
+                  class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition"
+                />
+              </div>
+            </div>
+
+            <!-- Título / descrição curta -->
+            <div>
+              <label for="activity-title" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Atividade realizada <span class="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                id="activity-title"
+                required
+                placeholder="Ex.: Reunião de alinhamento com cliente do projeto de diagnóstico financeiro"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition"
+              />
+            </div>
+
+            <!-- Detalhes / observações -->
+            <div>
+              <label for="activity-details" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Detalhes / observações <span class="text-xs font-normal text-slate-400">(opcional)</span>
+              </label>
+              <textarea
+                id="activity-details"
+                rows="3"
+                placeholder="Ex.: Levantamento de fluxos de caixa, definição de próximos entregáveis e validação do cronograma da etapa 2."
+                class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition resize-y"
+              ></textarea>
+            </div>
+
+            <div class="pt-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <p class="text-xs text-slate-500">
+                Dica: mantenha descrições objetivas para facilitar a leitura da diretoria e do cliente.
+              </p>
+              <button
+                type="submit"
+                id="btn-submit-activity"
+                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-sm px-5 py-2.5 rounded-xl shadow-sm transition cursor-pointer"
+              >
+                <svg id="submit-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+                <span id="submit-btn-text">Adicionar atividade</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Card 3: Lista de Atividades Adicionadas & Ordenação -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
+            <div>
+              <h2 class="text-base sm:text-lg font-semibold text-slate-900 flex items-center gap-2">
+                <span>Atividades Registradas</span>
+                <span id="activities-count-badge" class="text-xs font-semibold bg-indigo-100 text-indigo-700 px-2.5 py-0.5 rounded-full">
+                  0
+                </span>
+              </h2>
+              <p class="text-xs sm:text-sm text-slate-500">
+                Edite, remova ou altere a ordem cronológica exibida no relatório.
+              </p>
+            </div>
+
+            <!-- Botão de ordenação cronológica -->
+            <button
+              type="button"
+              id="btn-toggle-sort"
+              class="inline-flex items-center justify-center gap-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 px-3.5 py-2 rounded-xl transition cursor-pointer self-start sm:self-auto"
+              title="Alternar ordenação por data"
+            >
+              <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
+              </svg>
+              <span id="sort-label">Ordem: Data crescente</span>
+            </button>
+          </div>
+
+          <!-- Lista dinâmica -->
+          <div id="activities-list" class="space-y-3"></div>
+        </div>
+
+      </section>
+
+      <!-- COLUNA DIREITA: Prévia do Relatório Completo & Exportação (5 colunas em lg) -->
+      <section class="lg:col-span-5 lg:sticky lg:top-24 print-only-container" aria-label="Relatório final gerado">
+        <div id="report-preview-card" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden print-card">
+
+          <!-- Barra de ações do relatório (oculta na impressão) -->
+          <div class="bg-slate-50 border-b border-slate-200 px-5 py-4 no-print">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 class="text-base font-semibold text-slate-900">
+                  Prévia do Relatório Completo
+                </h2>
+                <p class="text-xs text-slate-500">
+                  Pronto para copiar ou exportar em PDF.
+                </p>
+              </div>
+              <span id="report-order-pill" class="text-[11px] font-medium text-slate-600 bg-white border border-slate-200 px-2.5 py-1 rounded-lg">
+                Crescente
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                id="btn-copy-report"
+                class="w-full inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition cursor-pointer"
+              >
+                <svg id="copy-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+                <span id="copy-btn-text">Copiar relatório</span>
+              </button>
+
+              <button
+                type="button"
+                id="btn-print-report"
+                class="w-full inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-sm font-semibold px-4 py-2.5 rounded-xl transition cursor-pointer"
+              >
+                <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                </svg>
+                <span>Imprimir / Salvar PDF</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Corpo do Documento / Relatório -->
+          <div id="report-document" class="p-5 sm:p-6 space-y-5">
+            <!-- Cabeçalho do Relatório -->
+            <div class="border-b border-slate-200 pb-4">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <span id="report-project-badge" class="text-xs font-semibold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-md">
+                  Projeto
+                </span>
+                <span id="report-generated-date" class="text-xs text-slate-400"></span>
+              </div>
+              <h3 class="text-xl font-bold text-slate-900 tracking-tight">
+                Relatório de Atividades
+              </h3>
+              <p id="report-period-display" class="text-xs sm:text-sm text-slate-500 mt-0.5 hidden"></p>
+            </div>
+
+            <!-- Metadados do Membro e Resumo -->
+            <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div>
+                <span class="block text-xs font-medium text-slate-400 uppercase tracking-wide">Membro</span>
+                <span id="report-member-name" class="font-semibold text-slate-900">Não informado</span>
+              </div>
+              <div>
+                <span class="block text-xs font-medium text-slate-400 uppercase tracking-wide">Área</span>
+                <span id="report-member-area" class="font-semibold text-indigo-700">Não informada</span>
+              </div>
+              <div>
+                <span class="block text-xs font-medium text-slate-400 uppercase tracking-wide">Total de atividades</span>
+                <span id="report-total-activities" class="font-semibold text-slate-900">0 atividade</span>
+              </div>
+              <div id="report-hours-box" class="hidden">
+                <span class="block text-xs font-medium text-slate-400 uppercase tracking-wide">Horas registradas</span>
+                <span id="report-total-hours" class="font-semibold text-slate-900">0h</span>
+              </div>
+            </div>
+
+            <!-- Alerta suave se faltar nome ou área -->
+            <div id="report-missing-info-alert" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-800 no-print">
+              Preencha seu <strong>Nome completo</strong> e <strong>Área</strong> na etapa 1 para deixar o relatório completo.
+            </div>
+
+            <!-- Lista Cronológica do Relatório -->
+            <div>
+              <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+                Detalhamento das Atividades
+              </h4>
+              <div id="report-activities-container" class="space-y-3"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Rodapé -->
+  <footer class="border-t border-slate-200 bg-white py-4 mt-8 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <span>Gerador de Relatórios para Empresas Juniores • Dados salvos localmente no navegador</span>
+      <span>Formato de datas: DD/MM/AAAA (pt-BR)</span>
+    </div>
+  </footer>
+
+  <!-- Área oculta para cópia fallback via execCommand -->
+  <textarea id="clipboard-fallback" class="sr-only" aria-hidden="true"></textarea>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'ej_activity_report_v1';
+
+      // Estado central da aplicação
+      let state = {
+        memberName: '',
+        areaSelection: '',
+        customArea: '',
+        projectName: '',
+        reportPeriod: '',
+        sortOrder: 'asc', // 'asc' (crescente) | 'desc' (decrescente)
+        activities: []
+      };
+
+      let pendingClearConfirm = false;
+      let feedbackTimeout = null;
+
+      // Referências do DOM
+      const dom = {
+        memberName: document.getElementById('member-name'),
+        memberArea: document.getElementById('member-area'),
+        customAreaWrapper: document.getElementById('custom-area-wrapper'),
+        customArea: document.getElementById('custom-area'),
+        projectName: document.getElementById('project-name'),
+        reportPeriod: document.getElementById('report-period'),
+
+        activityForm: document.getElementById('activity-form'),
+        editingActivityId: document.getElementById('editing-activity-id'),
+        activityDate: document.getElementById('activity-date'),
+        activityStatus: document.getElementById('activity-status'),
+        activityHours: document.getElementById('activity-hours'),
+        activityTitle: document.getElementById('activity-title'),
+        activityDetails: document.getElementById('activity-details'),
+
+        formTitle: document.getElementById('activity-form-title'),
+        formSubtitle: document.getElementById('activity-form-subtitle'),
+        btnCancelEdit: document.getElementById('btn-cancel-edit'),
+        btnSubmitActivity: document.getElementById('btn-submit-activity'),
+        submitBtnText: document.getElementById('submit-btn-text'),
+
+        activitiesList: document.getElementById('activities-list'),
+        activitiesCountBadge: document.getElementById('activities-count-badge'),
+        btnToggleSort: document.getElementById('btn-toggle-sort'),
+        sortLabel: document.getElementById('sort-label'),
+        reportOrderPill: document.getElementById('report-order-pill'),
+
+        reportProjectBadge: document.getElementById('report-project-badge'),
+        reportGeneratedDate: document.getElementById('report-generated-date'),
+        reportPeriodDisplay: document.getElementById('report-period-display'),
+        reportMemberName: document.getElementById('report-member-name'),
+        reportMemberArea: document.getElementById('report-member-area'),
+        reportTotalActivities: document.getElementById('report-total-activities'),
+        reportHoursBox: document.getElementById('report-hours-box'),
+        reportTotalHours: document.getElementById('report-total-hours'),
+        reportMissingInfoAlert: document.getElementById('report-missing-info-alert'),
+        reportActivitiesContainer: document.getElementById('report-activities-container'),
+
+        btnCopyReport: document.getElementById('btn-copy-report'),
+        copyBtnText: document.getElementById('copy-btn-text'),
+        btnPrintReport: document.getElementById('btn-print-report'),
+        btnClearAll: document.getElementById('btn-clear-all'),
+        btnLoadExample: document.getElementById('btn-load-example'),
+        autosaveStatus: document.getElementById('autosave-status'),
+
+        feedbackBanner: document.getElementById('feedback-banner'),
+        feedbackBannerInner: document.getElementById('feedback-banner-inner'),
+        feedbackIcon: document.getElementById('feedback-icon'),
+        feedbackMessage: document.getElementById('feedback-message'),
+        feedbackActions: document.getElementById('feedback-actions'),
+        clipboardFallback: document.getElementById('clipboard-fallback')
+      };
+
+      /**
+       * Retorna a data local atual formatada como YYYY-MM-DD para inputs <input type="date">.
+       */
+      function getTodayISO() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      }
+
+      /**
+       * Formata uma data YYYY-MM-DD para o padrão brasileiro DD/MM/AAAA sem problemas de fuso horário.
+       */
+      function formatDateBR(isoDateStr) {
+        if (!isoDateStr || typeof isoDateStr !== 'string') return 'Data não informada';
+        const parts = isoDateStr.split('-');
+        if (parts.length !== 3) return isoDateStr;
+        const [year, month, day] = parts;
+        if (!year || !month || !day) return isoDateStr;
+        return `${day.padStart(2, '0')}/${month.padStart(2, '0')}/${year}`;
+      }
+
+      /**
+       * Escapa caracteres HTML para evitar injeção em templates dinâmicos.
+       */
+      function escapeHTML(str) {
+        if (!str) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      /**
+       * Gera um ID único simples para cada atividade.
+       */
+      function generateId() {
+        return 'act_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      /**
+       * Retorna o nome efetivo da área do membro.
+       */
+      function getEffectiveArea() {
+        if (state.areaSelection === 'Outra') {
+          return state.customArea.trim();
+        }
+        return state.areaSelection.trim();
+      }
+
+      /**
+       * Exibe banner de feedback amigável (sucesso, aviso, erro ou confirmação).
+       */
+      function showFeedback(message, type = 'info', actions = [], autoHideMs = 4000) {
+        if (feedbackTimeout) {
+          clearTimeout(feedbackTimeout);
+          feedbackTimeout = null;
+        }
+
+        const styles = {
+          success: 'bg-emerald-50 border-emerald-200 text-emerald-800',
+          warning: 'bg-amber-50 border-amber-200 text-amber-900',
+          error: 'bg-rose-50 border-rose-200 text-rose-800',
+          info: 'bg-indigo-50 border-indigo-200 text-indigo-900'
+        };
+
+        const icons = {
+          success: '<svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>',
+          warning: '<svg class="w-5 h-5 text-amber-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>',
+          error: '<svg class="w-5 h-5 text-rose-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>',
+          info: '<svg class="w-5 h-5 text-indigo-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>'
+        };
+
+        dom.feedbackBannerInner.className = `flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border text-sm font-medium animate-fade-in ${styles[type] || styles.info}`;
+        dom.feedbackIcon.innerHTML = icons[type] || icons.info;
+        dom.feedbackMessage.textContent = message;
+        dom.feedbackActions.innerHTML = '';
+
+        actions.forEach((act) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = act.label;
+          btn.className = act.className || 'px-3 py-1 rounded-lg text-xs font-semibold bg-white border border-current/20 hover:opacity-80 cursor-pointer';
+          btn.addEventListener('click', act.onClick);
+          dom.feedbackActions.appendChild(btn);
+        });
+
+        dom.feedbackBanner.classList.remove('hidden');
+
+        if (autoHideMs > 0 && actions.length === 0) {
+          feedbackTimeout = setTimeout(() => {
+            hideFeedback();
+          }, autoHideMs);
+        }
+      }
+
+      function hideFeedback() {
+        dom.feedbackBanner.classList.add('hidden');
+        dom.feedbackActions.innerHTML = '';
+        pendingClearConfirm = false;
+      }
+
+      /**
+       * Salva o estado atual no localStorage com tratamento de erro.
+       */
+      function saveToStorage() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          if (dom.autosaveStatus) {
+            dom.autosaveStatus.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Rascunho salvo';
+          }
+        } catch (err) {
+          console.warn('Não foi possível salvar no localStorage:', err);
+          if (dom.autosaveStatus) {
+            dom.autosaveStatus.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span> Modo local sem persistência';
+          }
+        }
+      }
+
+      /**
+       * Carrega o estado salvo do localStorage, se existir.
+       */
+      function loadFromStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            state = {
+              memberName: typeof parsed.memberName === 'string' ? parsed.memberName : '',
+              areaSelection: typeof parsed.areaSelection === 'string' ? parsed.areaSelection : '',
+              customArea: typeof parsed.customArea === 'string' ? parsed.customArea : '',
+              projectName: typeof parsed.projectName === 'string' ? parsed.projectName : (typeof parsed.ejName === 'string' ? parsed.ejName : ''),
+              reportPeriod: typeof parsed.reportPeriod === 'string' ? parsed.reportPeriod : '',
+              sortOrder: parsed.sortOrder === 'desc' ? 'desc' : 'asc',
+              activities: Array.isArray(parsed.activities) ? parsed.activities : []
+            };
+          }
+        } catch (err) {
+          console.warn('Erro ao ler dados salvos:', err);
+        }
+      }
+
+      /**
+       * Retorna as atividades ordenadas cronologicamente conforme state.sortOrder.
+       */
+      function getSortedActivities() {
+        const copy = [...state.activities];
+        copy.sort((a, b) => {
+          const dateA = a.date || '';
+          const dateB = b.date || '';
+          if (dateA !== dateB) {
+            return state.sortOrder === 'asc'
+              ? dateA.localeCompare(dateB)
+              : dateB.localeCompare(dateA);
+          }
+          // Desempate pela ordem de criação
+          return state.sortOrder === 'asc'
+            ? (a.createdAt || 0) - (b.createdAt || 0)
+            : (b.createdAt || 0) - (a.createdAt || 0);
+        });
+        return copy;
+      }
+
+      /**
+       * Retorna badge estilizado para o status da atividade.
+       */
+      function getStatusBadgeHTML(status) {
+        switch (status) {
+          case 'Em andamento':
+            return '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">Em andamento</span>';
+          case 'Pendente / Revisão':
+            return '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200">Pendente / Revisão</span>';
+          case 'Concluída':
+          default:
+            return '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">Concluída</span>';
+        }
+      }
+
+      /**
+       * Sincroniza os inputs da etapa 1 com o estado e exibe/oculta campo de área personalizada.
+       */
+      function syncMemberInputsFromState() {
+        dom.memberName.value = state.memberName;
+        dom.memberArea.value = state.areaSelection;
+        dom.customArea.value = state.customArea;
+        dom.projectName.value = state.projectName;
+        dom.reportPeriod.value = state.reportPeriod;
+
+        const isCustom = state.areaSelection === 'Outra';
+        dom.customAreaWrapper.classList.toggle('hidden', !isCustom);
+      }
+
+      /**
+       * Reseta o formulário de atividade para o modo de adição.
+       */
+      function resetActivityForm(keepDate = true) {
+        const currentDate = keepDate && dom.activityDate.value ? dom.activityDate.value : getTodayISO();
+        dom.editingActivityId.value = '';
+        dom.activityDate.value = currentDate;
+        dom.activityStatus.value = 'Concluída';
+        dom.activityHours.value = '';
+        dom.activityTitle.value = '';
+        dom.activityDetails.value = '';
+
+        dom.formTitle.textContent = '2. Adicionar Atividade';
+        dom.formSubtitle.textContent = 'Preencha os dados da atividade realizada e adicione à lista.';
+        dom.submitBtnText.textContent = 'Adicionar atividade';
+        dom.btnCancelEdit.classList.add('hidden');
+      }
+
+      /**
+       * Carrega uma atividade existente no formulário para edição.
+       */
+      function startEditingActivity(id) {
+        const item = state.activities.find((act) => act.id === id);
+        if (!item) return;
+
+        dom.editingActivityId.value = item.id;
+        dom.activityDate.value = item.date || getTodayISO();
+        dom.activityStatus.value = item.status || 'Concluída';
+        dom.activityHours.value = item.hours !== null && item.hours !== undefined ? item.hours : '';
+        dom.activityTitle.value = item.title || '';
+        dom.activityDetails.value = item.details || '';
+
+        dom.formTitle.textContent = '2. Editar Atividade';
+        dom.formSubtitle.textContent = 'Altere as informações desejadas e salve a atualização.';
+        dom.submitBtnText.textContent = 'Salvar alterações';
+        dom.btnCancelEdit.classList.remove('hidden');
+
+        dom.activityTitle.focus();
+        dom.activityForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+
+      /**
+       * Remove uma atividade da lista pelo ID.
+       */
+      function deleteActivity(id) {
+        const exists = state.activities.some((act) => act.id === id);
+        if (!exists) return;
+
+        state.activities = state.activities.filter((act) => act.id !== id);
+
+        if (dom.editingActivityId.value === id) {
+          resetActivityForm(true);
+        }
+
+        saveToStorage();
+        renderAll();
+        showFeedback('Atividade removida da lista.', 'info');
+      }
+
+      /**
+       * Renderiza a lista gerenciável de atividades na coluna esquerda.
+       */
+      function renderActivitiesList() {
+        const sorted = getSortedActivities();
+        dom.activitiesCountBadge.textContent = String(sorted.length);
+
+        const isAsc = state.sortOrder === 'asc';
+        dom.sortLabel.textContent = isAsc ? 'Ordem: Data crescente' : 'Ordem: Data decrescente';
+        dom.reportOrderPill.textContent = isAsc ? 'Ordem: Crescente' : 'Ordem: Decrescente';
+
+        if (sorted.length === 0) {
+          dom.activitiesList.innerHTML = `
+            <div class="text-center py-9 px-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70">
+              <div class="w-11 h-11 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-3">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                </svg>
+              </div>
+              <p class="text-sm font-medium text-slate-700">Nenhuma atividade adicionada ainda</p>
+              <p class="text-xs text-slate-500 mt-1">Use o formulário acima para registrar suas atividades com data e descrição.</p>
+            </div>
+          `;
+          return;
+        }
+
+        dom.activitiesList.innerHTML = sorted.map((act) => {
+          const isBeingEdited = dom.editingActivityId.value === act.id;
+          const hoursText = act.hours ? `${act.hours}h` : '';
+
+          return `
+            <article class="rounded-xl border ${isBeingEdited ? 'border-indigo-400 bg-indigo-50/30 ring-2 ring-indigo-500/15' : 'border-slate-200 bg-white hover:border-slate-300'} p-4 transition animate-fade-in">
+              <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                <div class="space-y-1.5 min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 rounded-md">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                      </svg>
+                      ${escapeHTML(formatDateBR(act.date))}
+                    </span>
+                    ${getStatusBadgeHTML(act.status)}
+                    ${hoursText ? `<span class="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">${escapeHTML(hoursText)}</span>` : ''}
+                  </div>
+
+                  <h3 class="text-sm sm:text-base font-semibold text-slate-900 break-words">
+                    ${escapeHTML(act.title)}
+                  </h3>
+
+                  ${act.details ? `<p class="text-xs sm:text-sm text-slate-600 whitespace-pre-line break-words">${escapeHTML(act.details)}</p>` : ''}
+                </div>
+
+                <!-- Botões de Editar e Remover -->
+                <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-start pt-1 sm:pt-0">
+                  <button
+                    type="button"
+                    data-action="edit"
+                    data-id="${escapeHTML(act.id)}"
+                    class="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg transition cursor-pointer"
+                    title="Editar atividade"
+                  >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                    <span>Editar</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-action="delete"
+                    data-id="${escapeHTML(act.id)}"
+                    class="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2.5 py-1.5 rounded-lg transition cursor-pointer"
+                    title="Remover atividade"
+                  >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                    <span>Excluir</span>
+                  </button>
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      /**
+       * Renderiza a prévia estruturada do relatório completo na coluna direita.
+       */
+      function renderReportPreview() {
+        const sorted = getSortedActivities();
+        const effectiveArea = getEffectiveArea();
+        const trimmedName = state.memberName.trim();
+        const trimmedProject = state.projectName.trim();
+        const trimmedPeriod = state.reportPeriod.trim();
+
+        dom.reportProjectBadge.textContent = trimmedProject ? `Projeto: ${trimmedProject}` : 'Projeto não informado';
+
+        const todayBR = new Date().toLocaleDateString('pt-BR');
+        dom.reportGeneratedDate.textContent = `Emitido em ${todayBR}`;
+
+        if (trimmedPeriod) {
+          dom.reportPeriodDisplay.textContent = `Período: ${trimmedPeriod}`;
+          dom.reportPeriodDisplay.classList.remove('hidden');
+        } else {
+          dom.reportPeriodDisplay.textContent = '';
+          dom.reportPeriodDisplay.classList.add('hidden');
+        }
+
+        dom.reportMemberName.textContent = trimmedName || 'Não informado';
+        dom.reportMemberArea.textContent = effectiveArea || 'Não informada';
+
+        const count = sorted.length;
+        dom.reportTotalActivities.textContent = `${count} ${count === 1 ? 'atividade' : 'atividades'}`;
+
+        // Soma de horas se houver valores preenchidos
+        const totalHours = sorted.reduce((acc, item) => {
+          const num = parseFloat(item.hours);
+          return !Number.isNaN(num) && num > 0 ? acc + num : acc;
+        }, 0);
+
+        if (totalHours > 0) {
+          const formattedHours = Number.isInteger(totalHours) ? String(totalHours) : totalHours.toFixed(1).replace('.', ',');
+          dom.reportTotalHours.textContent = `${formattedHours}h`;
+          dom.reportHoursBox.classList.remove('hidden');
+        } else {
+          dom.reportHoursBox.classList.add('hidden');
+        }
+
+        // Alerta de identificação incompleta
+        const hasMissingIdentity = !trimmedName || !effectiveArea;
+        dom.reportMissingInfoAlert.classList.toggle('hidden', !hasMissingIdentity);
+
+        if (count === 0) {
+          dom.reportActivitiesContainer.innerHTML = `
+            <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-5 text-center text-xs sm:text-sm text-slate-500">
+              Nenhuma atividade registrada para compor o relatório ainda.
+            </div>
+          `;
+          return;
+        }
+
+        dom.reportActivitiesContainer.innerHTML = sorted.map((act, index) => {
+          const hoursPart = act.hours ? ` • ${act.hours}h` : '';
+          const statusPart = act.status ? ` • ${act.status}` : '';
+
+          return `
+            <div class="rounded-xl border border-slate-200/90 bg-white p-3.5 print-activity-item">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center flex-wrap gap-2">
+                  <span class="text-xs font-bold text-slate-400">#${index + 1}</span>
+                  <span class="text-xs font-bold text-indigo-700">${escapeHTML(formatDateBR(act.date))}</span>
+                  <span class="text-xs text-slate-500">${escapeHTML(statusPart)}${escapeHTML(hoursPart)}</span>
+                </div>
+              </div>
+              <p class="text-sm font-semibold text-slate-900 mt-1 break-words">
+                ${escapeHTML(act.title)}
+              </p>
+              ${act.details ? `<p class="text-xs text-slate-600 mt-1 whitespace-pre-line break-words">${escapeHTML(act.details)}</p>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      /**
+       * Gera o relatório em texto limpo e formatado para copiar e colar em WhatsApp, Slack, E-mail ou Docs.
+       */
+      function buildPlainTextReport() {
+        const sorted = getSortedActivities();
+        const effectiveArea = getEffectiveArea() || 'Não informada';
+        const memberName = state.memberName.trim() || 'Não informado';
+        const projectName = state.projectName.trim();
+        const period = state.reportPeriod.trim();
+        const todayBR = new Date().toLocaleDateString('pt-BR');
+
+        const lines = [];
+        lines.push('========================================');
+        lines.push('RELATÓRIO DE ATIVIDADES');
+        lines.push('========================================');
+        lines.push(`Membro: ${memberName}`);
+        lines.push(`Área: ${effectiveArea}`);
+        if (projectName) {
+          lines.push(`Projeto: ${projectName}`);
+        }
+        if (period) {
+          lines.push(`Período: ${period}`);
+        }
+        lines.push(`Data de emissão: ${todayBR}`);
+        lines.push(`Total de atividades: ${sorted.length} ${sorted.length === 1 ? 'atividade' : 'atividades'}`);
+
+        const totalHours = sorted.reduce((acc, item) => {
+          const num = parseFloat(item.hours);
+          return !Number.isNaN(num) && num > 0 ? acc + num : acc;
+        }, 0);
+
+        if (totalHours > 0) {
+          const formattedHours = Number.isInteger(totalHours) ? String(totalHours) : totalHours.toFixed(1).replace('.', ',');
+          lines.push(`Horas registradas: ${formattedHours}h`);
+        }
+
+        lines.push('');
+        lines.push('ATIVIDADES REALIZADAS:');
+        lines.push('----------------------------------------');
+
+        if (sorted.length === 0) {
+          lines.push('Nenhuma atividade registrada.');
+        } else {
+          sorted.forEach((act, idx) => {
+            const meta = [act.status, act.hours ? `${act.hours}h` : ''].filter(Boolean).join(' | ');
+            lines.push(`${idx + 1}. [${formatDateBR(act.date)}] ${act.title}${meta ? ` (${meta})` : ''}`);
+            if (act.details && act.details.trim()) {
+              const detailLines = act.details.trim().split(/\r?\n/);
+              detailLines.forEach((dLine) => {
+                lines.push(`   Detalhes: ${dLine}`);
+              });
+            }
+            lines.push('');
+          });
+        }
+
+        return lines.join('\n').trim();
+      }
+
+      /**
+       * Copia o relatório formatado para a área de transferência com suporte moderno e fallback.
+       */
+      async function copyReportToClipboard() {
+        const text = buildPlainTextReport();
+
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            dom.clipboardFallback.value = text;
+            dom.clipboardFallback.select();
+            const ok = document.execCommand('copy');
+            if (!ok) throw new Error('execCommand retornou falso');
+          }
+
+          dom.copyBtnText.textContent = 'Copiado!';
+          dom.btnCopyReport.classList.remove('bg-indigo-600', 'hover:bg-indigo-700');
+          dom.btnCopyReport.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+          showFeedback('Relatório copiado! Pronto para colar no WhatsApp, Slack, e-mail ou Docs.', 'success');
+
+          setTimeout(() => {
+            dom.copyBtnText.textContent = 'Copiar relatório';
+            dom.btnCopyReport.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
+            dom.btnCopyReport.classList.add('bg-indigo-600', 'hover:bg-indigo-700');
+          }, 2200);
+        } catch (err) {
+          console.error('Erro ao copiar:', err);
+          showFeedback('Não foi possível copiar automaticamente. Selecione o texto da prévia ou tente novamente.', 'error');
+        }
+      }
+
+      /**
+       * Carrega um conjunto de dados ilustrativos para demonstração rápida.
+       */
+      function loadExampleData() {
+        const today = getTodayISO();
+        state = {
+          memberName: 'Lucas Andrade Ferreira',
+          areaSelection: 'Engenharia Desenvolvimento',
+          customArea: '',
+          projectName: 'Sistema de Gestão Interna',
+          reportPeriod: 'Semana de 30/11 a 04/12/2026',
+          sortOrder: 'asc',
+          activities: [
+            {
+              id: generateId(),
+              date: '2026-12-01',
+              title: 'Reunião de kickoff e levantamento de escopo com o cliente',
+              details: 'Alinhamento das metas do projeto de reestruturação de processos e definição do plano de comunicação.',
+              status: 'Concluída',
+              hours: 2,
+              createdAt: Date.now() - 3000
+            },
+            {
+              id: generateId(),
+              date: '2026-12-02',
+              title: 'Mapeamento do fluxo atual (AS-IS) e identificação de gargalos',
+              details: 'Entrevista com os responsáveis operacionais e elaboração do fluxograma inicial.',
+              status: 'Concluída',
+              hours: 3.5,
+              createdAt: Date.now() - 2000
+            },
+            {
+              id: today,
+              title: 'Revisão da matriz de responsabilidades com o gerente de projetos',
+              details: 'Ajuste de prazos da etapa de diagnóstico para apresentação na próxima reunião.',
+              status: 'Em andamento',
+              hours: 1.5,
+              createdAt: Date.now() - 1000
+            }
+          ]
+        };
+
+        resetActivityForm(false);
+        syncMemberInputsFromState();
+        saveToStorage();
+        renderAll();
+        showFeedback('Dados de exemplo carregados. Sinta-se à vontade para editar ou substituir.', 'info');
+      }
+
+      /**
+       * Executa a limpeza completa após confirmação explícita no banner.
+       */
+      function performClearAll() {
+        state = {
+          memberName: '',
+          areaSelection: '',
+          customArea: '',
+          projectName: '',
+          reportPeriod: '',
+          sortOrder: 'asc',
+          activities: []
+        };
+
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (err) {
+          console.warn('Erro ao limpar localStorage:', err);
+        }
+
+        resetActivityForm(false);
+        syncMemberInputsFromState();
+        renderAll();
+        hideFeedback();
+        showFeedback('Todos os dados e atividades foram limpos.', 'success');
+      }
+
+      /**
+       * Solicita confirmação antes de apagar tudo.
+       */
+      function requestClearAll() {
+        if (pendingClearConfirm) return;
+        pendingClearConfirm = true;
+
+        showFeedback(
+          'Tem certeza de que deseja apagar todos os dados do membro e todas as atividades?',
+          'warning',
+          [
+            {
+              label: 'Sim, limpar tudo',
+              className: 'px-3 py-1 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer',
+              onClick: performClearAll
+            },
+            {
+              label: 'Cancelar',
+              className: 'px-3 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 cursor-pointer',
+              onClick: hideFeedback
+            }
+          ],
+          0
+        );
+      }
+
+      /**
+       * Atualiza ambas as visualizações (lista e relatório).
+       */
+      function renderAll() {
+        renderActivitiesList();
+        renderReportPreview();
+      }
+
+      /**
+       * Registra todos os ouvintes de eventos da aplicação.
+       */
+      function bindEvents() {
+        // Campos de identificação do membro
+        dom.memberName.addEventListener('input', (e) => {
+          state.memberName = e.target.value;
+          saveToStorage();
+          renderReportPreview();
+        });
+
+        dom.memberArea.addEventListener('change', (e) => {
+          state.areaSelection = e.target.value;
+          const isCustom = state.areaSelection === 'Outra';
+          dom.customAreaWrapper.classList.toggle('hidden', !isCustom);
+          if (isCustom) {
+            dom.customArea.focus();
+          }
+          saveToStorage();
+          renderReportPreview();
+        });
+
+        dom.customArea.addEventListener('input', (e) => {
+          state.customArea = e.target.value;
+          saveToStorage();
+          renderReportPreview();
+        });
+
+        dom.projectName.addEventListener('input', (e) => {
+          state.projectName = e.target.value;
+          saveToStorage();
+          renderReportPreview();
+        });
+
+        dom.reportPeriod.addEventListener('input', (e) => {
+          state.reportPeriod = e.target.value;
+          saveToStorage();
+          renderReportPreview();
+        });
+
+        // Submissão do formulário de atividade (adicionar ou editar)
+        dom.activityForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+
+          const dateVal = dom.activityDate.value;
+          const titleVal = dom.activityTitle.value.trim();
+          const detailsVal = dom.activityDetails.value.trim();
+          const statusVal = dom.activityStatus.value || 'Concluída';
+          const hoursRaw = dom.activityHours.value.trim();
+          const editingId = dom.editingActivityId.value;
+
+          if (!dateVal) {
+            showFeedback('Por favor, informe a data da atividade.', 'warning');
+            dom.activityDate.focus();
+            return;
+          }
+
+          if (!titleVal) {
+            showFeedback('Por favor, preencha a atividade realizada.', 'warning');
+            dom.activityTitle.focus();
+            return;
+          }
+
+          let parsedHours = null;
+          if (hoursRaw !== '') {
+            const num = parseFloat(hoursRaw.replace(',', '.'));
+            if (Number.isNaN(num) || num <= 0) {
+              showFeedback('Informe um número de horas válido maior que zero ou deixe em branco.', 'warning');
+              dom.activityHours.focus();
+              return;
+            }
+            parsedHours = num;
+          }
+
+          if (editingId) {
+            const idx = state.activities.findIndex((item) => item.id === editingId);
+            if (idx !== -1) {
+              state.activities[idx] = {
+                ...state.activities[idx],
+                date: dateVal,
+                title: titleVal,
+                details: detailsVal,
+                status: statusVal,
+                hours: parsedHours
+              };
+              showFeedback('Atividade atualizada com sucesso!', 'success');
+            }
+          } else {
+            state.activities.push({
+              id: generateId(),
+              date: dateVal,
+              title: titleVal,
+              details: detailsVal,
+              status: statusVal,
+              hours: parsedHours,
+              createdAt: Date.now()
+            });
+            showFeedback('Atividade adicionada ao relatório!', 'success');
+          }
+
+          saveToStorage();
+          resetActivityForm(true);
+          renderAll();
+        });
+
+        // Cancelar edição
+        dom.btnCancelEdit.addEventListener('click', () => {
+          resetActivityForm(true);
+          renderActivitiesList();
+          showFeedback('Edição cancelada.', 'info');
+        });
+
+        // Delegação de eventos para botões Editar e Excluir na lista
+        dom.activitiesList.addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-action]');
+          if (!btn) return;
+          const action = btn.getAttribute('data-action');
+          const id = btn.getAttribute('data-id');
+          if (!id) return;
+
+          if (action === 'edit') {
+            startEditingActivity(id);
+          } else if (action === 'delete') {
+            deleteActivity(id);
+          }
+        });
+
+        // Alternar ordenação cronológica
+        dom.btnToggleSort.addEventListener('click', () => {
+          state.sortOrder = state.sortOrder === 'asc' ? 'desc' : 'asc';
+          saveToStorage();
+          renderAll();
+        });
+
+        // Copiar relatório
+        dom.btnCopyReport.addEventListener('click', copyReportToClipboard);
+
+        // Imprimir / Salvar como PDF
+        dom.btnPrintReport.addEventListener('click', () => {
+          const effectiveArea = getEffectiveArea();
+          if (!state.memberName.trim() || !effectiveArea) {
+            showFeedback('Dica: preencha Nome completo e Área antes de imprimir para um documento mais completo.', 'warning');
+          }
+          window.print();
+        });
+
+        // Limpar tudo e Exemplo
+        dom.btnClearAll.addEventListener('click', requestClearAll);
+        dom.btnLoadExample.addEventListener('click', loadExampleData);
+      }
+
+      /**
+       * Inicialização da aplicação.
+       */
+      function init() {
+        loadFromStorage();
+        syncMemberInputsFromState();
+        resetActivityForm(false);
+        bindEvents();
+        renderAll();
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
